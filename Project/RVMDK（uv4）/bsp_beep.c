@@ -1,0 +1,80 @@
+#include "stm32f10x.h"
+/* ?????? SystemCoreClock ???,???????:
+   #include "system_stm32f10x.h"   // ? extern uint32_t SystemCoreClock; */
+
+/*
+ * ??:?????? PA8,???????????
+ * ???????????,? BEEP_ON / BEEP_OFF ???????
+ * ????????? PB8,? GPIOA ?? GPIOB,
+ *   ?? BSRR ??? GPIO_BSRR_BS8 / BR8(????)?
+ */
+#define BEEP_ON()   (GPIOA->BSRR = GPIO_BSRR_BS8)
+#define BEEP_OFF()  (GPIOA->BSRR = GPIO_BSRR_BR8)
+
+/* ---- 1ms ??:SysTick ???? HCLK = SystemCoreClock ---- */
+static void delay_ms(uint32_t ms)
+{
+    SysTick->LOAD = (SystemCoreClock / 1000U) - 1U;
+    SysTick->VAL  = 0U;
+    SysTick->CTRL = 0x00000005U;   /* ?? + HCLK,???? */
+
+    while (ms > 0U)
+    {
+        /* ? CTRL ???? COUNTFLAG,???????? */
+        while ((SysTick->CTRL & 0x00010000U) == 0U)
+        {
+        }
+        ms--;
+    }
+
+    SysTick->CTRL = 0U;           /* ???? */
+}
+
+/* ---- ??? IO ??? ---- */
+static void beep_init(void)
+{
+    RCC->APB2ENR |= RCC_APB2ENR_IOPAEN;              /* ? GPIOA ?? */
+    GPIOA->CRH = (GPIOA->CRH & ~0x0000000FU) | 0x00000003U; /* PA8:???? 50MHz */
+    BEEP_OFF();                                      /* ????? */
+}
+
+/* ---- ????,????? ---- */
+static void tone(uint32_t on_ms)
+{
+    BEEP_ON();
+    delay_ms(on_ms);
+    BEEP_OFF();
+}
+
+/*
+ * ?? SOS,?? = 200ms:
+ *   ? = 1 ??,? = 3 ??
+ *   ??? = 1 ??,??? = 3 ??,??? = 7 ??
+ * ??? 6.8 ?(??? 7 ?????)
+ */
+static void beep_sos(void)
+{
+    /* S: · · · */
+    tone(200);  delay_ms(200);      /* · + ???? */
+    tone(200);  delay_ms(200);
+    tone(200);  delay_ms(600);      /* S ? O ??:3 ?? */
+
+    /* O: — — — */
+    tone(600);  delay_ms(200);      /* — + ???? */
+    tone(600);  delay_ms(200);
+    tone(600);  delay_ms(600);      /* O ? S ??:3 ?? */
+
+    /* S: · · · */
+    tone(200);  delay_ms(200);
+    tone(200);  delay_ms(200);
+    tone(200);  delay_ms(1400);     /* ????:7 ?? */
+}
+
+int main(void)
+{
+    beep_init();
+    while (1)
+    {
+        beep_sos();
+    }
+}
