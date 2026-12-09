@@ -10,5 +10,5 @@ SET CPU_CLOCK=0x00B71B00
 "C:\Keil_v5\ARM\ARMCC\Bin\ArmCC" --Via "..\..\output\misc.__i"
 "C:\Keil_v5\ARM\ARMCC\Bin\ArmCC" --Via "..\..\output\stm32f10x_gpio.__i"
 "C:\Keil_v5\ARM\ARMCC\Bin\ArmCC" --Via "..\..\output\main.__i"
-"C:\Keil_v5\ARM\ARMCC\Bin\ArmLink" --Via "..\..\Output\Hex_ZH0004.lnp"
-"C:\Keil_v5\ARM\ARMCC\Bin\fromelf.exe" "..\..\Output\Hex_ZH0004.axf" --i32combined --output "..\..\Output\Hex_ZH0004.hex"
+"C:\Keil_v5\ARM\ARMCC\Bin\ArmLink" --Via "..\..\Output\Hex_ZH0007.lnp"
+"C:\Keil_v5\ARM\ARMCC\Bin\fromelf.exe" "..\..\Output\Hex_ZH0007.axf" --i32combined --output "..\..\Output\Hex_ZH0007.hex"
