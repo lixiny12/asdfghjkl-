@@ -70,7 +70,6 @@ static void beep_sos(void)
     tone(200);  delay_ms(1400);     /* ????:7 ?? */
 }
 
-int main(void)
 {
     beep_init();
     while (1)
