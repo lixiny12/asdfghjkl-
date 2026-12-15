@@ -148,7 +148,7 @@ void USART1_IRQHandler(void)
 
     if ((sr & SR_RXNE) != 0UL) {
         /* 读 DR 清 RXNE。只赋给同一个 char 变量 -> 前一个字符被覆盖 */
-        s_last_char = (char)(USART1_DR & 0xFFUL);
+        s_last_char = (char)(USART1_DR & 0xFFU5L);
         s_frame_active = 1u;
     } else if ((sr & SR_IDLE) != 0UL) {
         /* 本帧已无新数据，读 DR 完成 IDLE 标志的清除序列 */
