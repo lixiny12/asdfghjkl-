@@ -21,7 +21,8 @@
  *
  * 【时钟的变化】FreeRTOS 接管 SysTick 作为 1ms 内核 tick（xPortSysTickHandler），
  *   所以不能再自己定义 SysTick_Handler，也不能再用 SysTick->VAL 拼微秒时基。
- *   本模板改用 TIM2 自由运行计数器：72MHz/(71+1)=1MHz，CNT 每 us 加 1，
+ *   本模板改用 TIM2 自由运行计数器：72MHz/(71+1)=1MHz，CNT 每 us 加 1
+ *   （TIM2 是 16 位，65.536ms 回绕，微秒间隔统一用 16 位模差值计算），
  *   给 DHT11 的 20ms 起始信号、40us 位采样点、超时判定提供硬件时基，
  *   不受任务切换和临界区影响。DHT11 读时序期间用 taskENTER_CRITICAL() 保护。
  *
@@ -241,23 +242,36 @@ static void Uart_End(void)
     xSemaphoreGive(g_txMutex);
 }
 
-/* --------------------- 微秒时基（TIM2 硬件计数器） ------------------------ */
+/* --------------------- 微秒时基（TIM2 硬件计数器） ------------------------
+ * 注意：STM32F1 的 TIM2 是 16 位计数器（stm32f10x.h 的 TIM_TypeDef.CNT /
+ * ARR 均为 uint16_t），1MHz 下每 65536us(65.536ms) 回绕一次，不是 32 位。
+ * 一次 DHT11 读约 24ms，约有 1/3 概率跨过回绕点；若直接做 32 位减法，
+ * now < t0 时会得到约 42.9 亿的巨大差值，使 20ms 起始信号被提前结束、
+ * 超时判断立即失败，表现为频繁 "DHT11 ERR 1~4"、温湿度时有时无。
+ * 因此所有间隔一律用 16 位无符号差值（模 65536）计算，回绕自动正确；
+ * 本工程最长等待为 20000us，远小于 65536us，安全。
+ */
 static uint32_t Dht_NowUs(void)
 {
-    return TIM2_CNT;                    /* 1MHz 自由运行，32 位 */
+    return (uint32_t)(TIM2_CNT & 0xFFFFUL);   /* 1MHz，16 位 */
+}
+
+static uint32_t Dht_ElapsedUs(uint32_t t0)
+{
+    return (uint32_t)(uint16_t)(Dht_NowUs() - t0);
 }
 
 static void Dht_DelayUs(uint32_t us)
 {
     uint32_t t0 = Dht_NowUs();
-    while ((uint32_t)(Dht_NowUs() - t0) < us) { }
+    while (Dht_ElapsedUs(t0) < us) { }
 }
 
 static uint8_t Dht_WaitLevel(uint8_t high, uint32_t timeout_us)
 {
     uint32_t t0 = Dht_NowUs();
 
-    while ((uint32_t)(Dht_NowUs() - t0) < timeout_us) {
+    while (Dht_ElapsedUs(t0) < timeout_us) {
         uint8_t now = (GPIOE_IDR & DHT_PIN) ? 1u : 0u;
         if (now == high) {
             return 1u;
@@ -377,10 +391,12 @@ static void Board_Init(void)
     USART1_BRR = (FRT_HCLK / FRT_BAUD);        /* 625 */
     USART1_CR1 = CR1_RE | CR1_TE | CR1_UE;
 
-    /* 7. TIM2：72MHz/72=1MHz，CNT 每 us 加 1（FreeRTOS 已占用 SysTick） */
+    /* 7. TIM2：72MHz/72=1MHz，CNT 每 us 加 1（FreeRTOS 已占用 SysTick）
+     *    TIM2 为 16 位计数器，ARR 满量程 0xFFFF，65.536ms 回绕一次；
+     *    微秒时基用 16 位模差值计算，回绕不影响 DHT11 时序。 */
     TIM2_CR1 = 0UL;
     TIM2_PSC = 71UL;
-    TIM2_ARR = 0xFFFFFFFFUL;
+    TIM2_ARR = 0xFFFFUL;
     TIM2_EGR = 1UL;                            /* 产生更新事件装载 PSC */
     TIM2_CR1 = 1UL;                            /* CEN */
 
